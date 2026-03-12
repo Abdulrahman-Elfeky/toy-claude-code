@@ -57,7 +57,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     serde_json::from_str(tool_calls[0]["function"]["arguments"].as_str().unwrap())
                         .unwrap();
                 dbg!(&args);
-                let file_path = args["file_path"].as_str().unwrap();
+                let file_path = args["file"].as_str().unwrap();
                 println!("{}", fs::read_to_string(file_path).unwrap());
             }
             _ => {
