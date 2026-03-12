@@ -17,6 +17,16 @@ struct Args {
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args = Args::parse();
+    dbg!(&json!({
+        "messages": [
+            {
+                "role": "user",
+                "content": args.prompt
+            }
+        ],
+        "model": "anthropic/claude-haiku-4.5",
+        "tools":[Tool::read()],
+    }));
 
     let base_url = env::var("OPENROUTER_BASE_URL")
         .unwrap_or_else(|_| "https://openrouter.ai/api/v1".to_string());
@@ -50,7 +60,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     eprintln!("Logs from your program will appear here!");
 
     let tool_calls = &response["choices"][0]["message"]["tool_calls"];
-    dbg!(&tool_calls);
+    // dbg!(&tool_calls);
     if !tool_calls.is_null() {
         match tool_calls[0]["function"]["name"].as_str() {
             Some("read") => {

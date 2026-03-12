@@ -40,6 +40,7 @@ struct Function {
 
 #[derive(serde::Serialize)]
 struct Parameters {
+    #[serde(rename = "type")]
     type_: String,
     properties: HashMap<String, FunctionArg>,
     required: Vec<String>,
