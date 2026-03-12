@@ -50,6 +50,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     eprintln!("Logs from your program will appear here!");
 
     let tool_calls = &response["choices"][0]["message"]["tool_calls"];
+    dbg!(&tool_calls);
     if !tool_calls.is_null() {
         match tool_calls[0]["function"]["name"].as_str() {
             Some("read") => {
