@@ -31,6 +31,7 @@ pub enum Message {
         content: String,
         tool_call_id: String,
     },
+    #[serde(rename = "assistant")]
     AssistantMessage {
         content: Option<String>,
         tool_calls: Option<Vec<ToolCall>>,
