@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use serde_json::json;
 
 #[derive(serde::Serialize)]
 pub struct Tool {
@@ -12,18 +12,16 @@ impl Tool {
         Tool {
             type_: "function".into(),
             function: Function {
-                name: "read".to_string(),
+                name: "Read".to_string(),
                 description: Some("Read and return the contents of a file".into()),
                 parameters: Parameters {
                     type_: "object".into(),
-                    properties: [(
-                        "file_path".to_string(),
-                        FunctionArg {
-                            type_: "string".into(),
-                            description: "The path to the file to read".into(),
-                        },
-                    )]
-                    .into(),
+                    properties: json!({
+                        "file_path":{
+                            "type": "string",
+                            "description": "The path to the file to read",
+                        }
+                    }),
                     required: vec!["file_path".into()],
                 },
             },
@@ -42,13 +40,6 @@ struct Function {
 struct Parameters {
     #[serde(rename = "type")]
     type_: String,
-    properties: HashMap<String, FunctionArg>,
+    properties: serde_json::Value,
     required: Vec<String>,
-}
-
-#[derive(serde::Serialize)]
-struct FunctionArg {
-    #[serde(rename = "type")]
-    type_: String,
-    description: String,
 }
