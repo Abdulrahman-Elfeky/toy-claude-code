@@ -47,22 +47,24 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
         messages.push(message.clone());
 
-        if let Message::AssistantMessage {
-            content,
-            tool_calls,
-        } = message
-        {
-            if response["choices"][0]["finish_reason"] == "stop" {
-                {
-                    println!("{}", content.unwrap_or_default());
+        match message {
+            Message::AssistantMessage {
+                content,
+                tool_calls,
+            } => {
+                if response["choices"][0]["finish_reason"] == "stop" {
+                    {
+                        println!("{}", content.unwrap_or_default());
+                    }
+                    break;
                 }
-                break;
-            }
 
-            tool_calls
-                .iter()
-                .flatten()
-                .for_each(|c| c.exec(&mut messages));
+                tool_calls
+                    .into_iter()
+                    .flatten()
+                    .for_each(|c| c.exec(&mut messages));
+            }
+            _ => unreachable!(),
         }
     }
 

@@ -16,7 +16,7 @@ impl<'a> Request<'a> {
         Request {
             messages,
             model: "anthropic/claude-haiku-4.5".into(),
-            tools: vec![Tool::read()],
+            tools: vec![Tool::read(), Tool::write()],
         }
     }
 }
@@ -53,7 +53,8 @@ pub struct Function {
 }
 
 impl ToolCall {
-    pub fn exec(&self, messages: &mut Vec<Message>) {
+    pub fn exec(self, messages: &mut Vec<Message>) {
+        // execute the tool and push the output into messages
         match self.function.name.as_str() {
             "Read" => {
                 let args: Value = serde_json::from_str(&self.function.arguments.as_str())
@@ -66,7 +67,26 @@ impl ToolCall {
 
                 messages.push(Message::ToolResponseMessage {
                     content,
-                    tool_call_id: self.id.clone(),
+                    tool_call_id: self.id,
+                });
+            }
+            "Write" => {
+                let args: Value = serde_json::from_str(&self.function.arguments.as_str())
+                    .expect("Failed to parse the tool arguments");
+
+                let file_path = args["file_path"]
+                    .as_str()
+                    .expect("Failed to get the file path");
+
+                let content = args["content"]
+                    .as_str()
+                    .expect("Failed to get the content.");
+
+                fs::write(file_path, content).expect("Failed to write to file.");
+
+                messages.push(Message::ToolResponseMessage {
+                    content: "content was written.".into(),
+                    tool_call_id: self.id,
                 });
             }
             _ => {
