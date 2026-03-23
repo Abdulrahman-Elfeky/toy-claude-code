@@ -7,16 +7,16 @@ use crate::tool::Tool;
 #[derive(serde::Serialize)]
 pub struct Request<'a> {
     messages: &'a Vec<Message>,
-    model: String,
-    tools: Vec<Tool>,
+    model: &'static str,
+    tools: Vec<serde_json::Value>,
 }
 
 impl<'a> Request<'a> {
     pub fn new(messages: &'a Vec<Message>) -> Self {
         Request {
             messages,
-            model: "anthropic/claude-haiku-4.5".into(),
-            tools: vec![Tool::read(), Tool::write()],
+            model: "anthropic/claude-haiku-4.5",
+            tools: vec![Tool::read(), Tool::write(), Tool::bash()],
         }
     }
 }
@@ -86,6 +86,25 @@ impl ToolCall {
 
                 messages.push(Message::ToolResponseMessage {
                     content: "content was written.".into(),
+                    tool_call_id: self.id,
+                });
+            }
+            "Bash" => {
+                let args: Value = serde_json::from_str(&self.function.arguments.as_str())
+                    .expect("Failed to parse the tool arguments");
+                let mut full_command = args["command"].as_str().unwrap().split_whitespace();
+
+                let cmd = std::process::Command::new(full_command.next().unwrap())
+                    .args(full_command)
+                    .output()
+                    .expect("Failed to execute the cmd.");
+
+                messages.push(Message::ToolResponseMessage {
+                    content: format!(
+                        "stdout: {}, stderr: {}",
+                        String::from_utf8_lossy(&cmd.stdout),
+                        String::from_utf8_lossy(&cmd.stderr),
+                    ),
                     tool_call_id: self.id,
                 });
             }
