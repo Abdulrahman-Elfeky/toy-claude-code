@@ -1,18 +1,35 @@
 use std::fs;
 
+use anyhow::Context;
 use serde_json::Value;
 
 use crate::tool::Tool;
 
 #[derive(serde::Serialize)]
-pub struct Request<'a> {
-    messages: &'a Vec<Message>,
+pub struct Request {
+    messages: Vec<Message>,
     model: &'static str,
     tools: Vec<serde_json::Value>,
 }
 
-impl<'a> Request<'a> {
-    pub fn new(messages: &'a Vec<Message>) -> Self {
+impl Request {
+    pub fn add_message(&mut self, message: Message) {
+        self.messages.push(message);
+    }
+}
+
+impl From<Message> for Request {
+    fn from(message: Message) -> Self {
+        Request {
+            messages: vec![message],
+            model: "anthropic/claude-haiku-4.5",
+            tools: vec![Tool::read(), Tool::write(), Tool::bash()],
+        }
+    }
+}
+
+impl From<Vec<Message>> for Request {
+    fn from(messages: Vec<Message>) -> Self {
         Request {
             messages,
             model: "anthropic/claude-haiku-4.5",
@@ -53,60 +70,66 @@ pub struct Function {
 }
 
 impl ToolCall {
-    pub fn exec(self, messages: &mut Vec<Message>) {
+    pub fn exec(self) -> anyhow::Result<Message> {
         // execute the tool and push the output into messages
         match self.function.name.as_str() {
             "Read" => {
                 let args: Value = serde_json::from_str(&self.function.arguments.as_str())
-                    .expect("Failed to parse the tool arguments");
+                    .context("Failed to parse the tool arguments")?;
 
                 let file_path = args["file_path"]
                     .as_str()
-                    .expect("Failed to get the file path");
-                let content = fs::read_to_string(file_path).expect("Failed to read the file");
+                    .context("Failed to get the file path")?;
 
-                messages.push(Message::ToolResponseMessage {
+                let content = fs::read_to_string(file_path)
+                    .with_context(|| format!("Failed to read the file: {{{}}}", file_path))?;
+
+                Ok(Message::ToolResponseMessage {
                     content,
                     tool_call_id: self.id,
-                });
+                })
             }
             "Write" => {
                 let args: Value = serde_json::from_str(&self.function.arguments.as_str())
-                    .expect("Failed to parse the tool arguments");
+                    .context("Failed to parse the tool arguments")?;
 
                 let file_path = args["file_path"]
                     .as_str()
-                    .expect("Failed to get the file path");
+                    .context("Failed to get the file path")?;
 
                 let content = args["content"]
                     .as_str()
-                    .expect("Failed to get the content.");
+                    .context("Failed to get the content.")?;
 
-                fs::write(file_path, content).expect("Failed to write to file.");
+                fs::write(file_path, content)
+                    .with_context(|| format!("Failed to write to file:  {{{}}}", file_path))?;
 
-                messages.push(Message::ToolResponseMessage {
+                Ok(Message::ToolResponseMessage {
                     content: "content was written.".into(),
                     tool_call_id: self.id,
-                });
+                })
             }
             "Bash" => {
                 let args: Value = serde_json::from_str(&self.function.arguments.as_str())
-                    .expect("Failed to parse the tool arguments");
+                    .context("Failed to parse the tool arguments")?;
+
                 let mut full_command = args["command"].as_str().unwrap().split_whitespace();
 
-                let cmd = std::process::Command::new(full_command.next().unwrap())
+                let cmd = full_command.next().unwrap();
+
+                let output = std::process::Command::new(cmd)
                     .args(full_command)
                     .output()
-                    .expect("Failed to execute the cmd.");
+                    .with_context(|| format!("Failed to execute the cmd: {{{}}}", cmd))?;
 
-                messages.push(Message::ToolResponseMessage {
+                Ok(Message::ToolResponseMessage {
                     content: format!(
                         "stdout: {}, stderr: {}",
-                        String::from_utf8_lossy(&cmd.stdout),
-                        String::from_utf8_lossy(&cmd.stderr),
+                        String::from_utf8_lossy(&output.stdout),
+                        String::from_utf8_lossy(&output.stderr),
                     ),
                     tool_call_id: self.id,
-                });
+                })
             }
             _ => {
                 unreachable!()

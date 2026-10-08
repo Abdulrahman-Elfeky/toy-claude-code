@@ -1,3 +1,4 @@
+use anyhow::Context;
 use async_openai::{Client, config::OpenAIConfig};
 use clap::Parser;
 use serde_json::Value;
@@ -16,7 +17,7 @@ struct Args {
 }
 
 #[tokio::main]
-async fn main() -> Result<(), Box<dyn std::error::Error>> {
+async fn main() -> anyhow::Result<()> {
     let args = Args::parse();
 
     let base_url = env::var("OPENROUTER_BASE_URL")
@@ -35,17 +36,20 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let chat = client.chat();
 
-    let mut messages = vec![Message::UserMessage {
+    let mut request = Request::from(Message::UserMessage {
         content: args.prompt,
-    }];
+    });
 
     loop {
-        let mut response: Value = chat.create_byot(Request::new(&messages)).await?;
+        let mut response: Value = chat
+            .create_byot(&request)
+            .await
+            .context("Failed to create response")?;
 
         let message: Message = serde_json::from_value(response["choices"][0]["message"].take())
-            .expect("Failed to parse the response message");
+            .context("Failed to parse the response message")?;
 
-        messages.push(message.clone());
+        request.add_message(message.clone());
 
         match message {
             Message::AssistantMessage {
@@ -59,10 +63,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     break;
                 }
 
-                tool_calls
-                    .into_iter()
-                    .flatten()
-                    .for_each(|c| c.exec(&mut messages));
+                for c in tool_calls.into_iter().flatten() {
+                    let message = c.exec().context("Failed to execute tool")?;
+                    request.add_message(message);
+                }
             }
             _ => unreachable!(),
         }
