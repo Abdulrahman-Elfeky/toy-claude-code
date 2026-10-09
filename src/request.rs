@@ -41,13 +41,18 @@ impl From<Vec<Message>> for Request {
 #[derive(Clone, serde::Serialize, serde::Deserialize)]
 #[serde(tag = "role")]
 pub enum Message {
+    #[serde(rename = "system")]
+    SystemMessage { content: String },
+
     #[serde(rename = "user")]
     UserMessage { content: String },
+
     #[serde(rename = "tool")]
     ToolResponseMessage {
         content: String,
         tool_call_id: String,
     },
+
     #[serde(rename = "assistant")]
     AssistantMessage {
         content: Option<String>,

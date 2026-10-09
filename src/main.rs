@@ -4,10 +4,10 @@ use clap::Parser;
 use serde_json::Value;
 use std::{env, process};
 
-mod request;
-mod tool;
-
-use crate::request::{Message, Request};
+use claude_code::{
+    request::{Message, Request},
+    skill::read_skills,
+};
 
 #[derive(Parser)]
 #[command(author, version, about)]
@@ -36,9 +36,20 @@ async fn main() -> anyhow::Result<()> {
 
     let chat = client.chat();
 
-    let mut request = Request::from(Message::UserMessage {
-        content: args.prompt,
-    });
+    let mut skills_description = String::from("You have access to the following skills:\n\n");
+
+    for skill in read_skills().context("Failed to analyse skills in ./claude/skills")? {
+        skills_description.push_str(&format!("- {}: {}", skill.name, skill.description));
+    }
+
+    let mut request = Request::from(vec![
+        Message::SystemMessage {
+            content: skills_description,
+        },
+        Message::UserMessage {
+            content: args.prompt,
+        },
+    ]);
 
     loop {
         let mut response: Value = chat
