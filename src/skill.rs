@@ -18,11 +18,11 @@ pub struct Skill {
 pub fn read_skills() -> Result<Vec<Skill>> {
     let mut skills = Vec::new();
 
-    for entry in read_dir("./claude/skills").context("Failed to read {{./claude/skills}} dir")? {
+    for entry in read_dir("./.claude/skills").context("Failed to read {{./.claude/skills}} dir")? {
         let entry = entry?;
         anyhow::ensure!(
             entry.file_type()?.is_dir(),
-            "./claude/skills should contain directories"
+            "./.claude/skills should contain directories"
         );
 
         let mut path = entry.path();
