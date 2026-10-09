@@ -4,7 +4,7 @@ use clap::Parser;
 use serde_json::Value;
 use std::{env, process};
 
-use claude_code::{
+use codecrafters_claude_code::{
     request::{Message, Request},
     skill::read_skills,
 };
