@@ -2,7 +2,7 @@ use anyhow::Context;
 use async_openai::{Client, config::OpenAIConfig};
 use clap::Parser;
 use serde_json::Value;
-use std::{env, process};
+use std::{env, path::Path, process};
 
 use codecrafters_claude_code::{
     request::{Message, Request},
@@ -36,20 +36,23 @@ async fn main() -> anyhow::Result<()> {
 
     let chat = client.chat();
 
-    let mut skills_description = String::from("You have access to the following skills:\n\n");
+    let mut request = Request::new();
 
-    for skill in read_skills().context("Failed to analyse skills in ./claude/skills")? {
-        skills_description.push_str(&format!("- {}: {}", skill.name, skill.description));
+    if Path::new("./.claude/skills").exists() {
+        let mut skills_description = String::from("You have access to the following skills:\n\n");
+
+        for skill in read_skills().context("Failed to analyse skills in ./claude/skills")? {
+            skills_description.push_str(&format!("- {}: {}", skill.name, skill.description));
+        }
+
+        request.add_message(Message::SystemMessage {
+            content: skills_description,
+        });
     }
 
-    let mut request = Request::from(vec![
-        Message::SystemMessage {
-            content: skills_description,
-        },
-        Message::UserMessage {
-            content: args.prompt,
-        },
-    ]);
+    request.add_message(Message::UserMessage {
+        content: args.prompt,
+    });
 
     loop {
         let mut response: Value = chat

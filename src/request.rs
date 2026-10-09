@@ -13,6 +13,14 @@ pub struct Request {
 }
 
 impl Request {
+    pub fn new() -> Self {
+        Request {
+            messages: vec![],
+            model: "anthropic/claude-haiku-4.5",
+            tools: vec![Tool::read(), Tool::write(), Tool::bash()],
+        }
+    }
+
     pub fn add_message(&mut self, message: Message) {
         self.messages.push(message);
     }
