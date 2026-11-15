@@ -35,7 +35,8 @@ pub fn read_skills() -> Result<Option<Vec<Skill>>> {
         let mut path = entry.path();
         path.push("SKILL.md");
 
-        let content = read_to_string(&path).context(format!("Failed to read: {:?}", path))?;
+        let content =
+            read_to_string(&path).with_context(|| format!("Failed to read: {:?}", path))?;
         let parts: Vec<_> = content.splitn(3, "---").collect();
 
         let skill = yaml_serde::from_str::<Skill>(parts[1]).context("Failed to parse skill")?;
@@ -43,4 +44,11 @@ pub fn read_skills() -> Result<Option<Vec<Skill>>> {
     }
 
     Ok(Some(skills))
+}
+
+pub fn read_skill_body(name: &str) -> Result<String> {
+    let content = read_to_string(format!("./.claude/skills/{}/SKILL.md", name))
+        .with_context(|| format!("failed to read skills/{}/SKILL.md", name))?;
+    let parts: Vec<_> = content.splitn(3, "---").collect();
+    Ok(parts[2].into())
 }

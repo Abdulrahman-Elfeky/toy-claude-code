@@ -6,7 +6,7 @@ use std::{env, process};
 
 use codecrafters_claude_code::{
     request::{Message, Request},
-    skill::read_skills,
+    skill::{read_skill_body, read_skills},
 };
 
 #[derive(Parser)]
@@ -50,9 +50,17 @@ async fn main() -> anyhow::Result<()> {
         });
     }
 
-    request.add_message(Message::UserMessage {
-        content: args.prompt,
-    });
+    if args.prompt.starts_with('/') {
+        let name = args.prompt.trim_start_matches('/');
+
+        request.add_message(Message::UserMessage {
+            content: read_skill_body(name).context("Failed to read skill body")?,
+        });
+    } else {
+        request.add_message(Message::UserMessage {
+            content: args.prompt,
+        });
+    }
 
     loop {
         let mut response: Value = chat
