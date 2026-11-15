@@ -68,7 +68,7 @@ pub enum Message {
     },
 }
 
-#[derive(Clone, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct ToolCall {
     id: String,
     #[serde(rename = "type")]
@@ -76,7 +76,7 @@ pub struct ToolCall {
     function: Function,
 }
 
-#[derive(Clone, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct Function {
     name: String,
     arguments: String,
