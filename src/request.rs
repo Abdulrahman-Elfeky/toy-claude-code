@@ -145,7 +145,7 @@ impl ToolCall {
                 })
             }
             _ => {
-                unreachable!()
+                unreachable!("Unknown tool call")
             }
         }
     }
