@@ -51,11 +51,21 @@ async fn main() -> anyhow::Result<()> {
     }
 
     if args.prompt.starts_with('/') {
-        let name = args.prompt.trim_start_matches('/');
+        let mut tokens = args.prompt[1..].split_whitespace();
 
-        request.add_message(Message::UserMessage {
-            content: read_skill_body(name).context("Failed to read skill body")?,
-        });
+        let name = tokens.next().unwrap_or("");
+        let args = tokens.collect::<Vec<_>>();
+
+        let mut content = read_skill_body(name).context("Failed to read skill body")?;
+
+        for (idx, arg_val) in args.iter().enumerate() {
+            content = content.replace(&format! {"${idx}"}, arg_val);
+            content = content.replace(&format!("$ARGUMENTS[{idx}]"), arg_val);
+        }
+
+        content = content.replace("$ARGUMENTS", &args.join(" "));
+
+        request.add_message(Message::UserMessage { content });
     } else {
         request.add_message(Message::UserMessage {
             content: args.prompt,
