@@ -45,6 +45,10 @@ async fn main() -> anyhow::Result<()> {
             skills_description.push_str(&format!("- {}: {}", skill.name, skill.description));
         }
 
+        skills_description.push_str(
+            "\n\nIf a skill matches the user's request, call the Skill tool with its name and follow the instructions it returns.",
+        );
+
         request.add_message(Message::SystemMessage {
             content: skills_description,
         });
