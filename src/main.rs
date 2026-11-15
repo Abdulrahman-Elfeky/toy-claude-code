@@ -113,7 +113,7 @@ async fn main() -> anyhow::Result<()> {
                 }
 
                 for c in tool_calls.into_iter().flatten() {
-                    let message = dbg!(c).exec().context("Failed to execute tool")?;
+                    let message = c.exec().context("Failed to execute tool")?;
                     request.add_message(message);
                 }
             }
