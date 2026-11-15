@@ -126,14 +126,14 @@ impl ToolCall {
                 let args: Value = serde_json::from_str(&self.function.arguments.as_str())
                     .context("Failed to parse the tool arguments")?;
 
-                let mut full_command = args["command"].as_str().unwrap().split_whitespace();
+                let full_command = args["command"]
+                    .as_str()
+                    .context("Bash tool is missing command")?;
 
-                let cmd = full_command.next().unwrap();
-
-                let output = std::process::Command::new(cmd)
-                    .args(full_command)
+                let output = std::process::Command::new("sh")
+                    .args(["-c", full_command])
                     .output()
-                    .with_context(|| format!("Failed to execute the cmd: {{{}}}", cmd))?;
+                    .with_context(|| format!("Failed to execute the cmd: {{{}}}", full_command))?;
 
                 Ok(Message::ToolResponseMessage {
                     content: format!(
