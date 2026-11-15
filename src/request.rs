@@ -163,8 +163,7 @@ impl ToolCall {
                         .context("Failed to read skill body")?,
                 })
             }
-            s => {
-                dbg!(s);
+            _ => {
                 unreachable!("Unknown tool call")
             }
         }

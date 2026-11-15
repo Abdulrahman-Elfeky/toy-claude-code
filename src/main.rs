@@ -42,11 +42,11 @@ async fn main() -> anyhow::Result<()> {
         let mut skills_description = String::from("You have access to the following skills:\n\n");
 
         for skill in skills {
-            skills_description.push_str(&format!("- {}: {}", skill.name, skill.description));
+            skills_description.push_str(&format!("- {}: {}\n", skill.name, skill.description));
         }
 
         skills_description.push_str(
-            "\n\nIf a skill matches the user's request, call the Skill tool with its name and follow the instructions it returns.",
+            "\nIf a skill matches the user's request, call the Skill tool with its name and follow the instructions it returns.",
         );
 
         request.add_message(Message::SystemMessage {
