@@ -2,6 +2,7 @@ use anyhow::{Context, Result};
 use std::{
     collections::HashMap,
     fs::{read_dir, read_to_string},
+    io,
 };
 
 use serde::Deserialize;
@@ -15,10 +16,16 @@ pub struct Skill {
     pub extra: HashMap<String, String>,
 }
 
-pub fn read_skills() -> Result<Vec<Skill>> {
+pub fn read_skills() -> Result<Option<Vec<Skill>>> {
+    let entries = match read_dir("./.claude/skills") {
+        Ok(entries) => entries,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(e).context("Failed to read {{./.claude/skills}} dir"),
+    };
+
     let mut skills = Vec::new();
 
-    for entry in read_dir("./.claude/skills").context("Failed to read {{./.claude/skills}} dir")? {
+    for entry in entries {
         let entry = entry?;
         anyhow::ensure!(
             entry.file_type()?.is_dir(),
@@ -35,5 +42,5 @@ pub fn read_skills() -> Result<Vec<Skill>> {
         skills.push(skill);
     }
 
-    Ok(skills)
+    Ok(Some(skills))
 }

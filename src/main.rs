@@ -2,7 +2,7 @@ use anyhow::Context;
 use async_openai::{Client, config::OpenAIConfig};
 use clap::Parser;
 use serde_json::Value;
-use std::{env, path::Path, process};
+use std::{env, process};
 
 use codecrafters_claude_code::{
     request::{Message, Request},
@@ -38,10 +38,10 @@ async fn main() -> anyhow::Result<()> {
 
     let mut request = Request::new();
 
-    if Path::new("./.claude/skills").exists() {
+    if let Some(skills) = read_skills().context("Failed to analyse skills in ./claude/skills")? {
         let mut skills_description = String::from("You have access to the following skills:\n\n");
 
-        for skill in read_skills().context("Failed to analyse skills in ./claude/skills")? {
+        for skill in skills {
             skills_description.push_str(&format!("- {}: {}", skill.name, skill.description));
         }
 
