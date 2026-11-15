@@ -69,7 +69,7 @@ async fn main() -> anyhow::Result<()> {
 
         for name in skills {
             let mut content = format!(
-                "Skill: {} (located at .claude/skills/{}/)\nPaths in the instructions below are relative to that folder.\n\n",
+                "Skill: {} (located at directory: .claude/skills/{}/)\nPaths in the instructions below are relative to that folder.\n\n",
                 name, name
             );
             content.push_str(&read_skill_body(name).context("Failed to read skill body")?);
