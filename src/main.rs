@@ -2,7 +2,7 @@ use anyhow::Context;
 use async_openai::{Client, config::OpenAIConfig};
 use clap::Parser;
 use serde_json::Value;
-use std::{env, process};
+use std::{env, path::Path, process};
 
 use codecrafters_claude_code::{
     request::{Message, Request},
@@ -51,21 +51,34 @@ async fn main() -> anyhow::Result<()> {
     }
 
     if args.prompt.starts_with('/') {
-        let mut tokens = args.prompt[1..].split_whitespace();
+        let mut skills = Vec::new();
+        let skills_args = args
+            .prompt
+            .split_whitespace()
+            .skip_while(|&token| {
+                if token.starts_with('/')
+                    && Path::new(&format!("./.claude/skills/{}/SKILL.md", &token[1..])).exists()
+                {
+                    skills.push(token);
+                    true
+                } else {
+                    false
+                }
+            })
+            .collect::<Vec<_>>();
 
-        let name = tokens.next().unwrap_or("");
-        let args = tokens.collect::<Vec<_>>();
+        for name in skills {
+            let mut content = read_skill_body(name).context("Failed to read skill body")?;
 
-        let mut content = read_skill_body(name).context("Failed to read skill body")?;
+            for (idx, arg_val) in skills_args.iter().enumerate() {
+                content = content.replace(&format! {"${idx}"}, arg_val);
+                content = content.replace(&format!("$ARGUMENTS[{idx}]"), arg_val);
+            }
 
-        for (idx, arg_val) in args.iter().enumerate() {
-            content = content.replace(&format! {"${idx}"}, arg_val);
-            content = content.replace(&format!("$ARGUMENTS[{idx}]"), arg_val);
+            content = content.replace("$ARGUMENTS", &skills_args.join(" "));
+
+            request.add_message(Message::UserMessage { content });
         }
-
-        content = content.replace("$ARGUMENTS", &args.join(" "));
-
-        request.add_message(Message::UserMessage { content });
     } else {
         request.add_message(Message::UserMessage {
             content: args.prompt,
