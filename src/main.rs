@@ -68,20 +68,8 @@ async fn main() -> anyhow::Result<()> {
             .collect::<Vec<_>>();
 
         for name in skills {
-            let mut content = format!(
-                "Skill: {} (located at directory: .claude/skills/{}/)\n\
-                Paths in the instructions below are relative to that folder.\n\n",
-                name, name
-            );
-            content.push_str(&read_skill_body(name).context("Failed to read skill body")?);
-
-            for (idx, arg_val) in skills_args.iter().enumerate() {
-                content = content.replace(&format! {"${idx}"}, arg_val);
-                content = content.replace(&format!("$ARGUMENTS[{idx}]"), arg_val);
-            }
-
-            content = content.replace("$ARGUMENTS", &skills_args.join(" "));
-
+            let content =
+                read_skill_body(name, &skills_args).context("Failed to read skill body")?;
             request.add_message(Message::UserMessage { content });
         }
     } else {

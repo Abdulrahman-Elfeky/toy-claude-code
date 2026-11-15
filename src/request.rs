@@ -3,7 +3,7 @@ use std::fs;
 use anyhow::Context;
 use serde_json::Value;
 
-use crate::tool::Tool;
+use crate::{skill::read_skill_body, tool::Tool};
 
 #[derive(serde::Serialize)]
 pub struct Request {
@@ -41,7 +41,7 @@ impl From<Vec<Message>> for Request {
         Request {
             messages,
             model: "anthropic/claude-haiku-4.5",
-            tools: vec![Tool::read(), Tool::write(), Tool::bash()],
+            tools: vec![Tool::read(), Tool::write(), Tool::bash(), Tool::skill()],
         }
     }
 }
@@ -142,6 +142,25 @@ impl ToolCall {
                         String::from_utf8_lossy(&output.stderr),
                     ),
                     tool_call_id: self.id,
+                })
+            }
+            "Skill" => {
+                let args: Value = serde_json::from_str(&self.function.arguments.as_str())
+                    .context("Failed to parse the tool arguments")?;
+
+                let name = args["name"]
+                    .as_str()
+                    .context("Skill tool is missing name")?;
+
+                let skill_args = args["args"]
+                    .as_str()
+                    .unwrap_or_default()
+                    .split_whitespace()
+                    .collect::<Vec<_>>();
+
+                Ok(Message::UserMessage {
+                    content: read_skill_body(name, &skill_args)
+                        .context("Failed to read skill body")?,
                 })
             }
             _ => {

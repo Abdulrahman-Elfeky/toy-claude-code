@@ -10,4 +10,7 @@ impl Tool {
     pub fn bash() -> serde_json::Value {
         serde_json::from_str(include_str!("../tools/bash.json")).unwrap()
     }
+    pub fn skill() -> serde_json::Value {
+        serde_json::from_str(include_str!("../tools/skill.json")).unwrap()
+    }
 }
