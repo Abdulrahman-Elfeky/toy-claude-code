@@ -17,7 +17,7 @@ impl Request {
         Request {
             messages: vec![],
             model: "anthropic/claude-haiku-4.5",
-            tools: vec![Tool::read(), Tool::write(), Tool::bash()],
+            tools: vec![Tool::read(), Tool::write(), Tool::bash(), Tool::skill()],
         }
     }
 
