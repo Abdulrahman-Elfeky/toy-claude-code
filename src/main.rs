@@ -74,7 +74,6 @@ async fn main() -> anyhow::Result<()> {
         for name in skills {
             let content =
                 read_skill_body(name, &skills_args).context("Failed to read skill body")?;
-            let content = dbg!(content);
             request.add_message(Message::UserMessage { content });
         }
     } else {

@@ -47,14 +47,14 @@ pub fn read_skills() -> Result<Option<Vec<Skill>>> {
 }
 
 pub fn read_skill_body(name: &str, args: &[&str]) -> Result<String> {
-    dbg!(name, args);
     let content = read_to_string(format!("./.claude/skills/{}/SKILL.md", name))
         .with_context(|| format!("failed to read skills/{}/SKILL.md", name))?;
     let parts: Vec<_> = content.splitn(3, "---").collect();
 
     let mut body = format!(
         "Skill: {} (located at directory: .claude/skills/{}/)\n\
-        Paths in the instructions below are relative to that folder.\n\n{}",
+        Paths in the instructions below are relative to that folder.\n\n{}\n\n\
+        just execute this skill and don't try to call it again",
         name, name, parts[2]
     );
 
