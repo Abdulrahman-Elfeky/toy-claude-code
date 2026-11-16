@@ -55,7 +55,7 @@ pub fn read_skill_body(name: &str, args: &[&str]) -> Result<String> {
     let mut body = format!(
         "Skill: {} (located at directory: .claude/skills/{}/)\n\
         Paths in the instructions below are relative to that folder.\n\n{}\n\n\
-        just execute this skill and don't try to call skill tool for it",
+        just execute this instructions and don't try to call \"Skill\" tool for it",
         name, name, parts[2]
     );
 
