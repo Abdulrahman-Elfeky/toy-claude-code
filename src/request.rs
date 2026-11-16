@@ -145,6 +145,7 @@ impl ToolCall {
                 })
             }
             "Skill" => {
+                dbg!("skill tool call");
                 let args: Value = serde_json::from_str(&self.function.arguments.as_str())
                     .context("Failed to parse the tool arguments")?;
 
