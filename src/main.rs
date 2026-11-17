@@ -1,12 +1,13 @@
 use anyhow::Context;
 use async_openai::{Client, config::OpenAIConfig};
 use clap::Parser;
-use serde_json::Value;
-use std::{env, path::Path, process};
+use std::{env, process, sync::Arc};
 
 use codecrafters_claude_code::{
-    request::{Message, Request},
-    skill::{read_skill_body, read_skills},
+    agent::run_agent,
+    skills::read_skills,
+    tools::{ToolRegistry, bash::BashTool, read::ReadTool, skill::SkillTool, write::WriteTool},
+    types::Message,
 };
 
 #[derive(Parser)]
@@ -32,38 +33,44 @@ async fn main() -> anyhow::Result<()> {
         .with_api_base(base_url)
         .with_api_key(api_key);
 
-    let client = Client::with_config(config);
+    let mut messages = Vec::new();
 
-    let chat = client.chat();
+    let skills =
+        read_skills("./.claude/skills").context("Failed to analyse skills in ./.claude/skills")?;
 
-    let mut request = Request::new();
-
-    if let Some(skills) = read_skills().context("Failed to analyse skills in ./claude/skills")? {
+    if !skills.is_empty() {
         let mut skills_description = String::from("You have access to the following skills:\n\n");
 
-        for skill in skills {
-            skills_description.push_str(&format!("- {}: {}\n", skill.name, skill.description));
+        for (name, skill) in &skills {
+            skills_description
+                .push_str(&format!("- {}: {}\n", name, skill.frontmatter.description));
         }
 
         skills_description.push_str(
             "\nIf a skill matches the user's request, call the Skill tool with its name and follow the instructions it returns.",
         );
 
-        request.add_message(Message::SystemMessage {
+        messages.push(Message::SystemMessage {
             content: skills_description,
         });
     }
 
     if args.prompt.starts_with('/') {
-        let mut skills = Vec::new();
+        let mut invoked_skills = Vec::new();
         let skills_args = args
             .prompt
             .split_whitespace()
             .skip_while(|&token| {
-                if token.starts_with('/')
-                    && Path::new(&format!("./.claude/skills/{}/SKILL.md", &token[1..])).exists()
-                {
-                    skills.push(token);
+                if token.starts_with('/') && skills.contains_key(&token[1..]) {
+                    invoked_skills.push(token);
+                    if skills
+                        .get(&token[1..])
+                        .unwrap()
+                        .context()
+                        .is_some_and(|s| s == "fork")
+                    {
+                        return false;
+                    }
                     true
                 } else {
                     false
@@ -71,48 +78,29 @@ async fn main() -> anyhow::Result<()> {
             })
             .collect::<Vec<_>>();
 
-        for name in skills {
-            let content =
-                read_skill_body(name, &skills_args).context("Failed to read skill body")?;
-            request.add_message(Message::UserMessage { content });
+        for name in invoked_skills {
+            let content = skills.get(name).unwrap().body(&skills_args);
+            messages.push(Message::UserMessage { content });
         }
     } else {
-        request.add_message(Message::UserMessage {
+        messages.push(Message::UserMessage {
             content: args.prompt,
         });
     }
 
-    loop {
-        let mut response: Value = chat
-            .create_byot(&request)
-            .await
-            .context("Failed to create response")?;
+    let client = Arc::new(Client::with_config(config));
 
-        let message: Message = serde_json::from_value(response["choices"][0]["message"].take())
-            .context("Failed to parse the response message")?;
+    let mut registry = ToolRegistry::new();
+    registry.register(Arc::new(ReadTool));
+    registry.register(Arc::new(WriteTool));
+    registry.register(Arc::new(BashTool));
+    registry.register(Arc::new(SkillTool { skills }));
 
-        request.add_message(message.clone());
+    let registry = Arc::new(registry);
 
-        match message {
-            Message::AssistantMessage {
-                content,
-                tool_calls,
-            } => {
-                if response["choices"][0]["finish_reason"] == "stop" {
-                    {
-                        println!("{}", content.unwrap_or_default());
-                    }
-                    break;
-                }
+    let answer = run_agent(messages, client, registry).await?;
 
-                for c in tool_calls.into_iter().flatten() {
-                    let message = c.exec().context("Failed to execute tool")?;
-                    request.add_message(message);
-                }
-            }
-            _ => unreachable!(),
-        }
-    }
+    println!("{}", answer);
 
     Ok(())
 }
