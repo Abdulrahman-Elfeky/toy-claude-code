@@ -9,6 +9,7 @@ pub mod bash;
 pub mod read;
 pub mod skill;
 pub mod write;
+pub mod lsp;
 
 #[async_trait]
 pub trait Tool: Send + Sync {
