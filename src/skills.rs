@@ -17,9 +17,10 @@ impl Skill {
     pub fn body(&self, args: &[&str]) -> String {
         let mut body = format!(
             "Skill: {} (located at directory: .claude/skills/{}/)\n\
-            Paths in the instructions below are relative to that folder.\n\n{}\n\n\
+            Paths in the instructions below are relative to that folder.\n\
+            Here's (./claude/skills/{}/SKILL.md) contents:\n\n{}\n\n\
             just execute this instructions and don't try to call \"Skill\" tool for it",
-            self.frontmatter.name, self.frontmatter.name, self.body
+            self.frontmatter.name, self.frontmatter.name, self.frontmatter.name, self.body
         );
 
         for (idx, arg_val) in args.iter().enumerate() {
