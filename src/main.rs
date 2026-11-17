@@ -62,7 +62,7 @@ async fn main() -> anyhow::Result<()> {
             .split_whitespace()
             .skip_while(|&token| {
                 if token.starts_with('/') && skills.contains_key(&token[1..]) {
-                    invoked_skills.push(token);
+                    invoked_skills.push(&token[1..]);
                     if skills
                         .get(&token[1..])
                         .unwrap()
