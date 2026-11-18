@@ -115,6 +115,7 @@ impl Tool for LspTool {
             ),
         )?;
 
+        dbg!(&response);
         if parameters.operation == "goToDefinition" {
             let url = serde_json::from_value::<Url>(response["uri"].take())
                 .context("Failed to parse uri")?;
