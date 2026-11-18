@@ -1,9 +1,10 @@
-use std::{fs, path::PathBuf};
+use std::{env::current_dir, fs, path::PathBuf};
 
 use anyhow::Context;
 use async_trait::async_trait;
 use serde::Deserialize;
 use serde_json::json;
+use url::Url;
 
 use crate::{
     lsp_client::LspClient,
@@ -64,15 +65,14 @@ impl Tool for LspTool {
         let parameters = serde_json::from_value::<Parameters>(input)
             .context("Failed to parse the lsp tool paramerter")?;
 
-        let file_content = fs::read_to_string(&parameters.file_path).with_context(|| {
-            format!(
-                "Failed to read file: {{{}}} content",
-                parameters.file_path.display()
-            )
-        })?;
+        let working_dir = current_dir()?;
 
-        let extention = parameters
-            .file_path
+        let file_path = working_dir.join(parameters.file_path);
+
+        let file_content = fs::read_to_string(&file_path)
+            .with_context(|| format!("Failed to read file: {{{}}} content", file_path.display()))?;
+
+        let extention = file_path
             .extension()
             .context("Cannot recognise the file extension")?
             .to_string_lossy();
@@ -83,7 +83,7 @@ impl Tool for LspTool {
             .get(&format!(".{extention}"))
             .context("Unknown language")?;
 
-        let uri = format!("file:///{}", parameters.file_path.display());
+        let uri = Url::from_file_path(file_path).unwrap();
 
         self.client.call(
             "notify",
@@ -102,7 +102,7 @@ impl Tool for LspTool {
             }),
         )?;
 
-        let response = self.client.call(
+        let mut response = self.client.call(
             "request",
             &json!(
             {
@@ -116,10 +116,11 @@ impl Tool for LspTool {
         )?;
 
         if parameters.operation == "goToDefinition" {
-            let file_path = response["uri"]
-                .as_str()
-                .context("language server response missing uri")?
-                .trim_start_matches("file:///");
+            let url = serde_json::from_value::<Url>(response["uri"].take())?;
+            anyhow::ensure!(url.scheme() == "file", "Uri scheme shoudld be file");
+
+            let file_path = url.to_file_path().unwrap();
+
             let line = response["range"]["start"]["line"]
                 .as_u64()
                 .context("language server response missing line number")?;
@@ -127,7 +128,12 @@ impl Tool for LspTool {
                 .as_u64()
                 .context("language server response missing character number")?;
 
-            return Ok(format!("Defined in {}:{}:{}", file_path, line, character));
+            return Ok(format!(
+                "Defined in {}:{}:{}",
+                file_path.display(),
+                line,
+                character
+            ));
         }
 
         Ok("LSP operation is not implemented yet".into())
