@@ -5,7 +5,7 @@ use std::{env, process, sync::Arc};
 
 use codecrafters_claude_code::{
     agent::run_agent,
-    lsp_client,
+    lsp_client::LspClient,
     skills::read_skills,
     tools::{
         ToolRegistry, bash::BashTool, lsp::LspTool, read::ReadTool, skill::SkillTool,
@@ -92,16 +92,18 @@ async fn main() -> anyhow::Result<()> {
         });
     }
 
-    let client = Arc::new(Client::with_config(config));
-    let _lsp_client = lsp_client::LspClient::new();
-
     let mut registry = ToolRegistry::new();
     registry.register(Arc::new(ReadTool));
     registry.register(Arc::new(WriteTool));
     registry.register(Arc::new(BashTool));
     registry.register(Arc::new(SkillTool { skills }));
-    registry.register(Arc::new(LspTool));
 
+    let lsp_client = LspClient::from_environment().context("Cannot connect to language server")?;
+    if let Some(client) = lsp_client {
+        registry.register(Arc::new(LspTool { client }));
+    }
+
+    let client = Arc::new(Client::with_config(config));
     let registry = Arc::new(registry);
 
     let answer = run_agent(messages, client, registry).await?;

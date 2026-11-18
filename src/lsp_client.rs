@@ -1,9 +1,6 @@
-// Only needed for the LSP extension.
-// You can ignore this file until you reach that extension.
-// Course-supplied transport. This client talks only to the local HTTP bridge.
+use anyhow::Context;
 use serde_json::Value;
 use std::collections::HashMap;
-use std::error::Error;
 use std::io::{Read, Write};
 use std::net::TcpStream;
 use std::time::Duration;
@@ -15,18 +12,18 @@ pub struct LspClient {
 }
 
 impl LspClient {
-    pub fn from_environment() -> Result<Option<Self>, Box<dyn Error>> {
+    pub fn from_environment() -> anyhow::Result<Option<Self>> {
         if std::env::var_os("CODECRAFTERS_LSP_URL").is_none() {
             return Ok(None);
         }
         Ok(Some(Self::new()?))
     }
 
-    pub fn new() -> Result<Self, Box<dyn Error>> {
+    pub fn new() -> anyhow::Result<Self> {
         let url = std::env::var("CODECRAFTERS_LSP_URL")?;
         let local = url
             .strip_prefix("http://127.0.0.1:")
-            .ok_or("Expected local LSP transport")?;
+            .context("Expected local LSP transport")?;
         let (port, path) = local.split_once('/').unwrap_or((local, ""));
         let mut client = Self {
             address: format!("127.0.0.1:{port}"),
@@ -43,7 +40,7 @@ impl LspClient {
         Ok(client)
     }
 
-    pub fn call(&self, action: &str, payload: &Value) -> Result<Value, Box<dyn Error>> {
+    pub fn call(&self, action: &str, payload: &Value) -> anyhow::Result<Value> {
         let body = serde_json::to_string(payload)?;
         let mut stream = TcpStream::connect(&self.address)?;
         stream.set_read_timeout(Some(Duration::from_secs(10)))?;
@@ -61,9 +58,9 @@ impl LspClient {
         stream.read_to_string(&mut response)?;
         let (headers, result) = response
             .split_once("\r\n\r\n")
-            .ok_or("Invalid transport response")?;
+            .context("Invalid transport response")?;
         if headers.split_whitespace().nth(1) != Some("200") {
-            return Err(result.to_owned().into());
+            anyhow::bail!(result.to_owned())
         }
         Ok(serde_json::from_str(result)?)
     }

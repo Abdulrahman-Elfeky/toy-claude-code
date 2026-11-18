@@ -1,9 +1,18 @@
+use std::{fs, path::PathBuf};
+
+use anyhow::Context;
 use async_trait::async_trait;
+use serde::Deserialize;
 use serde_json::json;
 
-use crate::tools::{Tool, ToolContext};
+use crate::{
+    lsp_client::LspClient,
+    tools::{Tool, ToolContext},
+};
 
-pub struct LspTool;
+pub struct LspTool {
+    pub client: LspClient,
+}
 
 #[async_trait]
 impl Tool for LspTool {
@@ -49,9 +58,88 @@ impl Tool for LspTool {
 
     async fn execute(
         &self,
-        _input: serde_json::Value,
+        input: serde_json::Value,
         _ctx: &ToolContext,
     ) -> anyhow::Result<String> {
-        Ok("LSP is not implemented yet".into())
+        let parameters = serde_json::from_value::<Parameters>(input)
+            .context("Failed to parse the lsp tool paramerter")?;
+
+        let file_content = fs::read_to_string(&parameters.file_path).with_context(|| {
+            format!(
+                "Failed to read file: {{{}}} content",
+                parameters.file_path.display()
+            )
+        })?;
+
+        let extention = parameters
+            .file_path
+            .extension()
+            .context("Cannot recognise the file extension")?
+            .to_string_lossy();
+
+        let language_id = self
+            .client
+            .extension_to_language
+            .get(extention.as_ref())
+            .context("Unknown language")?;
+
+        let uri = format!("file:///{}", parameters.file_path.display());
+
+        self.client.call(
+            "notify",
+            &json!(
+            {
+                "method": "textDocument/didOpen",
+                "params": {
+                    "textDocument": {
+                    "uri": uri,
+                    "languageId": language_id,
+                    "version": 1,
+                    "text": file_content
+                    }
+
+                }
+            }),
+        )?;
+
+        let response = self.client.call(
+            "request",
+            &json!(
+            {
+                "method": "textDocument/definition",
+                "params": {
+                    "textDocument": { "uri": uri },
+                    "position": { "line": parameters.line, "character": parameters.character }
+                }
+            }
+            ),
+        )?;
+
+        if parameters.operation == "goToDefinition" {
+            let file_path = response["uri"]
+                .as_str()
+                .context("language server response missing uri")?
+                .trim_start_matches("file:///");
+            let line = response["range"]["start"]["line"]
+                .as_u64()
+                .context("language server response missing line number")?;
+            let character = response["range"]["start"]["character"]
+                .as_u64()
+                .context("language server response missing character number")?;
+
+            return Ok(format!("Defined in {}:{}:{}", file_path, line, character));
+        }
+
+        Ok("LSP operation is not implemented yet".into())
     }
+}
+
+#[derive(Deserialize)]
+#[allow(unused)]
+struct Parameters {
+    operation: String,
+    #[serde(rename = "filePath")]
+    file_path: PathBuf,
+    line: usize,
+    character: usize,
 }
