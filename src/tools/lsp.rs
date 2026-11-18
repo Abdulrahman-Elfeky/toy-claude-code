@@ -118,9 +118,12 @@ impl Tool for LspTool {
         if parameters.operation == "goToDefinition" {
             let url = serde_json::from_value::<Url>(response["uri"].take())
                 .context("Failed to parse uri")?;
+
             anyhow::ensure!(url.scheme() == "file", "Uri scheme shoudld be file");
 
-            let file_path = url.to_file_path().unwrap();
+            let absolute_file_path = url.to_file_path().unwrap();
+
+            let file_path = absolute_file_path.strip_prefix(working_dir)?;
 
             let line = response["range"]["start"]["line"]
                 .as_u64()
