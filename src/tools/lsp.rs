@@ -80,7 +80,7 @@ impl Tool for LspTool {
         let language_id = self
             .client
             .extension_to_language
-            .get(extention.as_ref())
+            .get(&format!(".{extention}"))
             .context("Unknown language")?;
 
         let uri = format!("file:///{}", parameters.file_path.display());
