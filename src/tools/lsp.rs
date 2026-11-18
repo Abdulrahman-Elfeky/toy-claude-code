@@ -109,7 +109,7 @@ impl Tool for LspTool {
                 "method": "textDocument/definition",
                 "params": {
                     "textDocument": { "uri": uri },
-                    "position": { "line": parameters.line, "character": parameters.character }
+                    "position": { "line": parameters.line - 1, "character": parameters.character - 1 }
                 }
             }
             ),
@@ -133,8 +133,8 @@ impl Tool for LspTool {
             return Ok(format!(
                 "Defined in {}:{}:{}",
                 file_path.display(),
-                line,
-                character
+                line + 1,
+                character + 1
             ));
         }
 
