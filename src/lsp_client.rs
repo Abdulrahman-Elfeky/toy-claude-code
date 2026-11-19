@@ -196,7 +196,12 @@ impl LspClient {
 
                         let message = diagnostic["message"].as_str().unwrap();
 
-                        answer.push_str(&format!("[Line {}:{}] {}\n", line, character, message));
+                        answer.push_str(&format!(
+                            "[Line {}:{}] {}\n",
+                            line + 1,
+                            character + 1,
+                            message
+                        ));
                     }
                     answer.push_str("\n");
                 }
