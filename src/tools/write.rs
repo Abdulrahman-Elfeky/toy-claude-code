@@ -79,7 +79,7 @@ impl Tool for WriteTool {
             lsp_client
                 .lock()
                 .unwrap()
-                .sync_file(file_path.into(), content)?;
+                .sync_file(&fs::canonicalize(file_path)?, content)?;
         }
 
         Ok("Content was written.".into())
