@@ -1,4 +1,4 @@
-use std::{env::current_dir, fs, path::PathBuf};
+use std::{collections::HashMap, env::current_dir, fs, path::PathBuf};
 
 use anyhow::Context;
 use async_trait::async_trait;
@@ -27,13 +27,13 @@ impl Tool for LspTool {
                 "type": "function",
                 "function": {
                     "name": "LSP",
-                    "description": "Returns the file, line, and character where a symbol is defined.",
+                    "description": "Returns the file, line, and character where a symbol is defined, and supports finding references to a symbol.",
                     "parameters": {
                         "type": "object",
                         "properties": {
                         "operation": {
                             "type": "string",
-                            "enum": ["goToDefinition"]
+                            "enum": ["goToDefinition","findReferences"]
                         },
                         "filePath": {
                             "type": "string",
@@ -102,45 +102,101 @@ impl Tool for LspTool {
             }),
         )?;
 
-        let mut response = self.client.call(
-            "request",
-            &json!(
-            {
-                "method": "textDocument/definition",
-                "params": {
-                    "textDocument": { "uri": uri },
-                    "position": { "line": parameters.line - 1, "character": parameters.character - 1 }
-                }
+        match parameters.operation.as_str() {
+            "goToDefinition" => {
+                let mut response = self.client.call(
+                    "request",
+                    &json!(
+                    {
+                        "method": "textDocument/definition",
+                        "params": {
+                            "textDocument": { "uri": uri },
+                            "position": { "line": parameters.line - 1, "character": parameters.character - 1 }
+                        }
+                    }
+                    ),
+                )?;
+
+                let url = serde_json::from_value::<Url>(response["uri"].take())
+                    .context("Failed to parse uri")?;
+
+                anyhow::ensure!(url.scheme() == "file", "Uri scheme should be file");
+
+                let absolute_file_path = url.to_file_path().unwrap();
+
+                let file_path = absolute_file_path.strip_prefix(&working_dir)?;
+
+                let line = response["range"]["start"]["line"]
+                    .as_u64()
+                    .context("language server response missing line number")?;
+                let character = response["range"]["start"]["character"]
+                    .as_u64()
+                    .context("language server response missing character number")?;
+
+                Ok(format!(
+                    "Defined in {}:{}:{}",
+                    file_path.display(),
+                    line + 1,
+                    character + 1
+                ))
             }
-            ),
-        )?;
+            "findReferences" => {
+                let  response = self.client.call(
+                    "request",
+                    &json!(
+                        {
+                        "method": "textDocument/references",
+                        "params": {
+                            "textDocument": { "uri": uri },
+                            "position": { "line": parameters.line - 1, "character": parameters.character - 1 },
+                            "context": { "includeDeclaration": true }
+                        }
+                        }
+                    ),
+                )?;
+                let references = response
+                    .as_array()
+                    .context("Bad language server response")?;
 
-        if parameters.operation == "goToDefinition" {
-            let url = serde_json::from_value::<Url>(response["uri"].take())
-                .context("Failed to parse uri")?;
+                if references.is_empty() {
+                    return Ok("No references found.".into());
+                }
 
-            anyhow::ensure!(url.scheme() == "file", "Uri scheme shoudld be file");
+                let mut map: HashMap<PathBuf, Vec<String>> = HashMap::new();
 
-            let absolute_file_path = url.to_file_path().unwrap();
+                for reference in references {
+                    let url = Url::parse(reference["uri"].as_str().unwrap())?;
+                    let absolute_file_path = url.to_file_path().unwrap();
 
-            let file_path = absolute_file_path.strip_prefix(working_dir)?;
+                    let file_path = absolute_file_path.strip_prefix(&working_dir)?;
+                    let line = reference["range"]["start"]["line"]
+                        .as_u64()
+                        .context("language server response missing line number")?;
+                    let character = reference["range"]["start"]["character"]
+                        .as_u64()
+                        .context("language server response missing character number")?;
 
-            let line = response["range"]["start"]["line"]
-                .as_u64()
-                .context("language server response missing line number")?;
-            let character = response["range"]["start"]["character"]
-                .as_u64()
-                .context("language server response missing character number")?;
+                    map.entry(file_path.into())
+                        .or_insert_with(Vec::new)
+                        .push(format!("\tLine {}:{}\n", line + 1, character + 1));
+                }
+                let mut answer = format!(
+                    "Found {} references across {} files:\n\n",
+                    references.len(),
+                    map.len()
+                );
 
-            return Ok(format!(
-                "Defined in {}:{}:{}",
-                file_path.display(),
-                line + 1,
-                character + 1
-            ));
+                for (path, lines) in map {
+                    answer.push_str(&format!("{}:", path.display()));
+                    for line in lines {
+                        answer.push_str(&line);
+                    }
+                }
+
+                Ok(answer)
+            }
+            _ => Ok("LSP operation is not implemented yet".into()),
         }
-
-        Ok("LSP operation is not implemented yet".into())
     }
 }
 
