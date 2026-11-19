@@ -164,6 +164,7 @@ impl LspClient {
                 .as_str()
                 .is_some_and(|m| m == "textDocument/publishDiagnostics")
             {
+                dbg!(notification);
                 let url = Url::parse(notification["params"]["uri"].as_str().unwrap())?;
 
                 let path = url.to_file_path().unwrap();
