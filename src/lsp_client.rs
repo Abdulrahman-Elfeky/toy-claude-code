@@ -215,6 +215,10 @@ impl LspClient {
             }
         }
 
+        if answer.is_empty() {
+            return Ok("".into());
+        }
+
         Ok(format!(
             "<new-diagnostics>The following new diagnostic issues were detected by the language server. \
              Treat them as feedback on your recent edits and fix them:\n\n{}</new-diagnostics>",
