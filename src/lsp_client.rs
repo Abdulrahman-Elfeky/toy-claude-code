@@ -172,7 +172,7 @@ impl LspClient {
                 let version = notification["version"].as_u64();
                 if version.is_some_and(|v| {
                     v < *self.opened_files.get(relative_path).unwrap()
-                        || v < *self.reported_to_model.get(relative_path).unwrap()
+                        || v <= *self.reported_to_model.get(relative_path).unwrap()
                 }) {
                     continue;
                 }
