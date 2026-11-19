@@ -1,7 +1,7 @@
 use anyhow::Context;
 use serde_json::{Value, json};
-use std::collections::HashMap;
-// use std::env::current_dir;
+use std::collections::{HashMap, HashSet};
+use std::env::current_dir;
 use std::fs;
 use std::io::{Read, Write};
 use std::net::TcpStream;
@@ -14,7 +14,7 @@ pub struct LspClient {
     path: String,
     pub extension_to_language: HashMap<String, String>,
     opened_files: HashMap<PathBuf, u64>,
-    reported_to_model: HashMap<PathBuf, u64>,
+    shown: HashMap<PathBuf, HashSet<Issue>>,
     cursor: u64,
 }
 
@@ -41,7 +41,7 @@ impl LspClient {
             },
             extension_to_language: HashMap::new(),
             opened_files: HashMap::new(),
-            reported_to_model: HashMap::new(),
+            shown: HashMap::new(),
             cursor: 0,
         };
         let configuration = client.call("configuration", &serde_json::json!({}))?;
@@ -158,57 +158,74 @@ impl LspClient {
         )?;
         self.cursor = res["cursor"].as_u64().unwrap();
 
-        let mut answer = String::from("The following new diagnostic issues were detected:\n");
+        let mut answer = String::new();
         for notification in res["notifications"].as_array().unwrap() {
             if notification["method"]
                 .as_str()
                 .is_some_and(|m| m == "textDocument/publishDiagnostics")
             {
-                dbg!(notification);
                 let url = Url::parse(notification["params"]["uri"].as_str().unwrap())?;
 
                 let path = url.to_file_path().unwrap();
-                // let path = path.strip_prefix(current_dir()?)?;
+                let rel_path = path.strip_prefix(current_dir()?)?.to_owned();
 
                 let version = notification["version"].as_u64();
-                if version.is_some_and(|v| {
-                    v < *self.opened_files.get(&path).unwrap()
-                        || v <= *self.reported_to_model.get(&path).unwrap()
-                }) {
-                    continue;
-                }
 
-                if let Some(v) = version {
-                    self.reported_to_model.insert(path.clone().into(), v);
+                if version.is_some_and(|v| v < *self.opened_files.get(&path).unwrap()) {
+                    continue;
                 }
 
                 let diagnostics = notification["params"]["diagnostics"].as_array().unwrap();
 
                 if !diagnostics.is_empty() {
-                    answer.push_str(&format!("{}:\n", path.to_string_lossy()));
+                    let mut issues = Vec::new();
                     for diagnostic in diagnostics {
                         let line = diagnostic["range"]["start"]["line"]
                             .as_u64()
-                            .context("language server response missing line number")?;
+                            .context("language server response missing line number")?
+                            + 1;
 
                         let character = diagnostic["range"]["start"]["character"]
                             .as_u64()
-                            .context("language server response missing character number")?;
+                            .context("language server response missing character number")?
+                            + 1;
 
-                        let message = diagnostic["message"].as_str().unwrap();
+                        let message = diagnostic["message"].as_str().unwrap().into();
 
-                        answer.push_str(&format!(
-                            "[Line {}:{}] {}\n",
-                            line + 1,
-                            character + 1,
-                            message
-                        ));
+                        issues.push(Issue {
+                            line,
+                            character,
+                            message,
+                        });
                     }
-                    answer.push_str("\n");
+                    let prev = self.shown.entry(path).or_default();
+                    let fresh: Vec<&Issue> = issues.iter().filter(|&i| !prev.contains(i)).collect();
+
+                    if !fresh.is_empty() {
+                        answer.push_str(&format!("{}:\n", rel_path.display()));
+                        for i in fresh {
+                            answer.push_str(&format!(
+                                "\t[Line: {}:{}] {}\n",
+                                i.line, i.character, i.message
+                            ));
+                        }
+                        *prev = issues.into_iter().collect();
+                    }
                 }
             }
         }
 
-        Ok(answer)
+        Ok(format!(
+            "<new-diagnostics>The following new diagnostic issues were detected by the language server. \
+             Treat them as feedback on your recent edits and fix them:\n\n{}</new-diagnostics>",
+            answer
+        ))
     }
+}
+
+#[derive(Clone, PartialEq, Eq, Hash)]
+struct Issue {
+    line: u64,
+    character: u64,
+    message: String,
 }
