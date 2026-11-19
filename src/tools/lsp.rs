@@ -1,4 +1,9 @@
-use std::{collections::HashMap, env::current_dir, fs, path::PathBuf};
+use std::{
+    collections::HashMap,
+    env::current_dir,
+    path::PathBuf,
+    sync::{Arc, Mutex},
+};
 
 use anyhow::Context;
 use async_trait::async_trait;
@@ -12,7 +17,7 @@ use crate::{
 };
 
 pub struct LspTool {
-    pub client: LspClient,
+    pub client: Arc<Mutex<LspClient>>,
 }
 
 #[async_trait]
@@ -57,11 +62,7 @@ impl Tool for LspTool {
         )
     }
 
-    async fn execute(
-        &self,
-        input: serde_json::Value,
-        _ctx: &ToolContext,
-    ) -> anyhow::Result<String> {
+    async fn execute(&self, input: serde_json::Value, _: &ToolContext) -> anyhow::Result<String> {
         let parameters = serde_json::from_value::<Parameters>(input)
             .context("Failed to parse the lsp tool paramerter")?;
 
@@ -69,42 +70,13 @@ impl Tool for LspTool {
 
         let file_path = working_dir.join(parameters.file_path);
 
-        let file_content = fs::read_to_string(&file_path)
-            .with_context(|| format!("Failed to read file: {{{}}} content", file_path.display()))?;
-
-        let extention = file_path
-            .extension()
-            .context("Cannot recognise the file extension")?
-            .to_string_lossy();
-
-        let language_id = self
-            .client
-            .extension_to_language
-            .get(&format!(".{extention}"))
-            .context("Unknown language")?;
+        self.client.lock().unwrap().open_file(&file_path)?;
 
         let uri = Url::from_file_path(file_path).unwrap();
 
-        self.client.call(
-            "notify",
-            &json!(
-            {
-                "method": "textDocument/didOpen",
-                "params": {
-                    "textDocument": {
-                    "uri": uri,
-                    "languageId": language_id,
-                    "version": 1,
-                    "text": file_content
-                    }
-
-                }
-            }),
-        )?;
-
         match parameters.operation.as_str() {
             "goToDefinition" => {
-                let mut response = self.client.call(
+                let mut response = self.client.lock().unwrap().call(
                     "request",
                     &json!(
                     {
@@ -141,7 +113,7 @@ impl Tool for LspTool {
                 ))
             }
             "findReferences" => {
-                let  response = self.client.call(
+                let  response = self.client.lock().unwrap().call(
                     "request",
                     &json!(
                         {

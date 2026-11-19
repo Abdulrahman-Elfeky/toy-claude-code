@@ -1,12 +1,33 @@
-use std::fs;
+use std::{
+    fs,
+    path::Path,
+    sync::{Arc, Mutex},
+};
 
 use anyhow::Context;
 use async_trait::async_trait;
 use serde_json::json;
 
-use crate::tools::{Tool, ToolContext};
+use crate::{
+    lsp_client::LspClient,
+    tools::{Tool, ToolContext},
+};
 
-pub struct WriteTool;
+pub struct WriteTool {
+    lsp_client: Option<Arc<Mutex<LspClient>>>,
+}
+
+impl WriteTool {
+    pub fn new() -> Self {
+        Self { lsp_client: None }
+    }
+
+    pub fn with_lsp(lsp_client: Arc<Mutex<LspClient>>) -> Self {
+        Self {
+            lsp_client: Some(lsp_client),
+        }
+    }
+}
 
 #[async_trait]
 impl Tool for WriteTool {
@@ -41,16 +62,25 @@ impl Tool for WriteTool {
     }
 
     async fn execute(&self, input: serde_json::Value, _: &ToolContext) -> anyhow::Result<String> {
-        let file_path = input["file_path"]
-            .as_str()
-            .context("Failed to get the file path")?;
+        let file_path = Path::new(
+            input["file_path"]
+                .as_str()
+                .context("Failed to get the file path")?,
+        );
 
         let content = input["content"]
             .as_str()
             .context("Failed to get the content.")?;
 
         fs::write(file_path, content)
-            .with_context(|| format!("Failed to write to file:  {{{}}}", file_path))?;
+            .with_context(|| format!("Failed to write to file:  {{{}}}", file_path.display()))?;
+
+        if let Some(lsp_client) = &self.lsp_client {
+            lsp_client
+                .lock()
+                .unwrap()
+                .sync_file(file_path.into(), content)?;
+        }
 
         Ok("Content was written.".into())
     }

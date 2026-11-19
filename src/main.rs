@@ -1,7 +1,10 @@
 use anyhow::Context;
 use async_openai::{Client, config::OpenAIConfig};
 use clap::Parser;
-use std::{env, process, sync::Arc};
+use std::{
+    env, process,
+    sync::{Arc, Mutex},
+};
 
 use codecrafters_claude_code::{
     agent::run_agent,
@@ -94,13 +97,19 @@ async fn main() -> anyhow::Result<()> {
 
     let mut registry = ToolRegistry::new();
     registry.register(Arc::new(ReadTool));
-    registry.register(Arc::new(WriteTool));
     registry.register(Arc::new(BashTool));
     registry.register(Arc::new(SkillTool { skills }));
 
     let lsp_client = LspClient::from_environment().context("Cannot connect to language server")?;
     if let Some(client) = lsp_client {
-        registry.register(Arc::new(LspTool { client }));
+        let client = Arc::new(Mutex::new(client));
+        registry.register(Arc::new(LspTool {
+            client: client.clone(),
+        }));
+
+        registry.register(Arc::new(WriteTool::with_lsp(client)));
+    } else {
+        registry.register(Arc::new(WriteTool::new()));
     }
 
     let client = Arc::new(Client::with_config(config));

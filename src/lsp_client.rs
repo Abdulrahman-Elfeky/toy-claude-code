@@ -1,14 +1,18 @@
 use anyhow::Context;
-use serde_json::Value;
+use serde_json::{Value, json};
 use std::collections::HashMap;
+use std::fs;
 use std::io::{Read, Write};
 use std::net::TcpStream;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
+use url::Url;
 
 pub struct LspClient {
     address: String,
     path: String,
     pub extension_to_language: HashMap<String, String>,
+    opened_files: HashMap<PathBuf, u64>,
 }
 
 impl LspClient {
@@ -33,6 +37,7 @@ impl LspClient {
                 format!("/{path}")
             },
             extension_to_language: HashMap::new(),
+            opened_files: HashMap::new(),
         };
         let configuration = client.call("configuration", &serde_json::json!({}))?;
         client.extension_to_language =
@@ -63,5 +68,76 @@ impl LspClient {
             anyhow::bail!(result.to_owned())
         }
         Ok(serde_json::from_str(result)?)
+    }
+
+    pub fn open_file(&mut self, path: &Path) -> anyhow::Result<()> {
+        if self.opened_files.contains_key(path) {
+            return Ok(());
+        }
+
+        let file_content = fs::read_to_string(&path)
+            .with_context(|| format!("Failed to read file: {{{}}} content", path.display()))?;
+
+        let extention = path
+            .extension()
+            .context("Cannot recognise the file extension")?
+            .to_string_lossy();
+
+        let language_id = self
+            .extension_to_language
+            .get(&format!(".{extention}"))
+            .context("Unknown language")?;
+
+        let uri = Url::from_file_path(path).unwrap();
+
+        self.call(
+            "notify",
+            &json!(
+            {
+                "method": "textDocument/didOpen",
+                "params": {
+                    "textDocument": {
+                    "uri": uri,
+                    "languageId": language_id,
+                    "version": 1,
+                    "text": file_content
+                    }
+
+                }
+            }),
+        )?;
+
+        self.opened_files.insert(path.into(), 1);
+        Ok(())
+    }
+
+    pub fn sync_file(&mut self, path: &Path, content: &str) -> anyhow::Result<()> {
+        if !self.opened_files.contains_key(path) {
+            return self.open_file(path);
+        }
+
+        let uri = Url::from_file_path(path).unwrap();
+
+        let version = self.opened_files.get_mut(path).unwrap();
+        *version += 1;
+        let version = *version;
+
+        self.call(
+            "notify",
+            &json!(
+            {
+                "method": "textDocument/didChange",
+                "params": {
+                    "textDocument": {
+                    "uri": uri,
+                    "version": version ,
+                    },
+                    "contentChanges": [{ "text": content }]
+
+                }
+            }),
+        )?;
+
+        Ok(())
     }
 }
