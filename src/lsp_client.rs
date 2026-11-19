@@ -1,7 +1,7 @@
 use anyhow::Context;
 use serde_json::{Value, json};
 use std::collections::HashMap;
-use std::env::current_dir;
+// use std::env::current_dir;
 use std::fs;
 use std::io::{Read, Write};
 use std::net::TcpStream;
@@ -167,24 +167,24 @@ impl LspClient {
                 let url = Url::parse(notification["params"]["uri"].as_str().unwrap())?;
 
                 let path = url.to_file_path().unwrap();
-                let relative_path = path.strip_prefix(current_dir()?)?;
+                // let path = path.strip_prefix(current_dir()?)?;
 
                 let version = notification["version"].as_u64();
                 if version.is_some_and(|v| {
-                    v < *self.opened_files.get(relative_path).unwrap()
-                        || v < *self.reported_to_model.get(relative_path).unwrap()
+                    v < *self.opened_files.get(&path).unwrap()
+                        || v < *self.reported_to_model.get(&path).unwrap()
                 }) {
                     continue;
                 }
 
                 if let Some(v) = version {
-                    self.reported_to_model.insert(relative_path.into(), v);
+                    self.reported_to_model.insert(path.clone().into(), v);
                 }
 
                 let diagnostics = notification["params"]["diagnostics"].as_array().unwrap();
 
                 if !diagnostics.is_empty() {
-                    answer.push_str(&format!("{}:\n", relative_path.to_string_lossy()));
+                    answer.push_str(&format!("{}:\n", path.to_string_lossy()));
                     for diagnostic in diagnostics {
                         let line = diagnostic["range"]["start"]["line"]
                             .as_u64()
