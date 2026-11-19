@@ -180,21 +180,20 @@ impl LspClient {
                 if !diagnostics.is_empty() {
                     let mut issues = Vec::new();
                     for diagnostic in diagnostics {
-                        let line = diagnostic["range"]["start"]["line"]
-                            .as_u64()
-                            .context("language server response missing line number")?
-                            + 1;
+                        let Some(line) = diagnostic["range"]["start"]["line"].as_u64() else {
+                            continue;
+                        };
 
-                        let character = diagnostic["range"]["start"]["character"]
-                            .as_u64()
-                            .context("language server response missing character number")?
-                            + 1;
+                        let Some(character) = diagnostic["range"]["start"]["character"].as_u64()
+                        else {
+                            continue;
+                        };
 
                         let message = diagnostic["message"].as_str().unwrap().into();
 
                         issues.push(Issue {
-                            line,
-                            character,
+                            line: line + 1,
+                            character: character + 1,
                             message,
                         });
                     }
