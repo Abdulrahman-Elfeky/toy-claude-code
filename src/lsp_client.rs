@@ -1,6 +1,7 @@
 use anyhow::Context;
 use serde_json::{Value, json};
 use std::collections::HashMap;
+use std::env::current_dir;
 use std::fs;
 use std::io::{Read, Write};
 use std::net::TcpStream;
@@ -13,6 +14,8 @@ pub struct LspClient {
     path: String,
     pub extension_to_language: HashMap<String, String>,
     opened_files: HashMap<PathBuf, u64>,
+    reported_to_model: HashMap<PathBuf, u64>,
+    cursor: u64,
 }
 
 impl LspClient {
@@ -38,6 +41,8 @@ impl LspClient {
             },
             extension_to_language: HashMap::new(),
             opened_files: HashMap::new(),
+            reported_to_model: HashMap::new(),
+            cursor: 0,
         };
         let configuration = client.call("configuration", &serde_json::json!({}))?;
         client.extension_to_language =
@@ -139,5 +144,65 @@ impl LspClient {
         )?;
 
         Ok(())
+    }
+
+    pub fn get_diagnostics(&mut self) -> anyhow::Result<String> {
+        let res = self.call(
+            "notifications",
+            &json!(
+            {
+                "cursor":self.cursor,
+                "timeoutMs":0
+            }
+            ),
+        )?;
+        self.cursor = res["cursor"].as_u64().unwrap();
+
+        let mut answer = String::from("The following new diagnostic issues were detected:\n");
+        for notification in res["notifications"].as_array().unwrap() {
+            if notification["method"]
+                .as_str()
+                .is_some_and(|m| m == "textDocument/publishDiagnostics")
+            {
+                let url = Url::parse(notification["params"]["uri"].as_str().unwrap())?;
+
+                let path = url.to_file_path().unwrap();
+                let relative_path = path.strip_prefix(current_dir()?)?;
+
+                let version = notification["version"].as_u64();
+                if version.is_some_and(|v| {
+                    v < *self.opened_files.get(relative_path).unwrap()
+                        || v < *self.reported_to_model.get(relative_path).unwrap()
+                }) {
+                    continue;
+                }
+
+                if let Some(v) = version {
+                    self.reported_to_model.insert(relative_path.into(), v);
+                }
+
+                let diagnostics = notification["params"]["diagnostics"].as_array().unwrap();
+
+                if !diagnostics.is_empty() {
+                    answer.push_str(&format!("{}:\n", relative_path.to_string_lossy()));
+                    for diagnostic in diagnostics {
+                        let line = diagnostic["range"]["start"]["line"]
+                            .as_u64()
+                            .context("language server response missing line number")?;
+
+                        let character = diagnostic["range"]["start"]["character"]
+                            .as_u64()
+                            .context("language server response missing character number")?;
+
+                        let message = diagnostic["message"].as_str().unwrap();
+
+                        answer.push_str(&format!("[Line {}:{}] {}\n", line, character, message));
+                    }
+                    answer.push_str("\n");
+                }
+            }
+        }
+
+        Ok(answer)
     }
 }

@@ -1,4 +1,4 @@
-use std::{collections::HashMap, sync::Arc};
+use std::{any::Any, collections::HashMap, sync::Arc};
 
 use anyhow::Context;
 use async_openai::{Client, config::OpenAIConfig};
@@ -6,13 +6,13 @@ use async_trait::async_trait;
 use serde_json::Value;
 
 pub mod bash;
+pub mod lsp;
 pub mod read;
 pub mod skill;
 pub mod write;
-pub mod lsp;
 
 #[async_trait]
-pub trait Tool: Send + Sync {
+pub trait Tool: Any + Send + Sync + 'static {
     fn name(&self) -> &str;
     fn schema(&self) -> Value;
     async fn execute(&self, input: Value, ctx: &ToolContext) -> anyhow::Result<String>;
@@ -24,7 +24,7 @@ pub struct ToolContext {
 }
 
 pub struct ToolRegistry {
-    pub tools: HashMap<String, Arc<dyn Tool>>,
+    pub tools: HashMap<String, Arc<dyn Tool + Send + Sync + 'static>>,
 }
 
 impl ToolRegistry {

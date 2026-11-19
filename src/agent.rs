@@ -1,11 +1,11 @@
-use std::sync::Arc;
+use std::{any::Any, sync::Arc};
 
 use anyhow::Context;
 use async_openai::{Client, config::OpenAIConfig};
 use serde_json::Value;
 
 use crate::{
-    tools::{ToolContext, ToolRegistry},
+    tools::{ToolContext, ToolRegistry, lsp::LspTool},
     types::Message,
 };
 
@@ -47,13 +47,23 @@ pub async fn run_agent(
             }
 
             for tool_call in tool_calls.into_iter().flatten() {
-                let content = registry
+                let mut content = registry
                     .execute(
                         &tool_call.function.name,
                         serde_json::from_str(&tool_call.function.arguments)?,
                         &ctx,
                     )
                     .await?;
+
+                if let Some(lsp_tool) = registry.tools.get("LSP").cloned() {
+                    let lsp_tool = lsp_tool as Arc<dyn Any + Send + Sync>;
+                    let lsp_tool = lsp_tool
+                        .downcast::<LspTool>()
+                        .expect("LspTool was expected");
+                    content.push_str(
+                        &format! {"\n\n{}",lsp_tool.client.lock().unwrap().get_diagnostics()?},
+                    );
+                }
 
                 messages.push(Message::ToolResponseMessage {
                     tool_call_id: tool_call.id,
