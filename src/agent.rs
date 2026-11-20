@@ -65,10 +65,10 @@ pub async fn run_agent(
                     ));
                 }
 
-                messages.push(Message::ToolResponseMessage {
+                messages.push(dbg!(Message::ToolResponseMessage {
                     tool_call_id: tool_call.id,
                     content,
-                });
+                }));
             }
         }
     }
