@@ -1,6 +1,7 @@
 use std::{
     collections::HashMap,
     env::current_dir,
+    fs::canonicalize,
     path::PathBuf,
     sync::{Arc, Mutex},
 };
@@ -68,7 +69,7 @@ impl Tool for LspTool {
 
         let working_dir = current_dir()?;
 
-        let file_path = working_dir.join(parameters.file_path);
+        let file_path = canonicalize(parameters.file_path)?;
 
         self.client.lock().unwrap().open_file(&file_path)?;
 
