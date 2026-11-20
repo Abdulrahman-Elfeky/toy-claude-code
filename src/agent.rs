@@ -60,15 +60,17 @@ pub async fn run_agent(
                     let lsp_tool = lsp_tool
                         .downcast::<LspTool>()
                         .expect("LspTool was expected");
-                    content.push_str(dbg!(
+                    content.push_str(
+                        //dbg!(
                         &format! {"\n\n{}",lsp_tool.client.lock().unwrap().get_diagnostics()?},
-                    ));
+                        //)
+                    );
                 }
 
-                messages.push(dbg!(Message::ToolResponseMessage {
+                messages.push(Message::ToolResponseMessage {
                     tool_call_id: tool_call.id,
                     content,
-                }));
+                });
             }
         }
     }
